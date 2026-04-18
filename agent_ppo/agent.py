@@ -28,9 +28,12 @@ from kaiwudrl.interface.agent import BaseAgent
 class Agent(BaseAgent):
     def __init__(self, agent_type="player", device=None, logger=None, monitor=None):
         torch.manual_seed(0)
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA is not available, but GPU is required.")
-        self.device = torch.device("cuda:0")
+        if str(agent_type).lower() in ("learner", "train", "trainer"):
+            if not torch.cuda.is_available():
+                raise RuntimeError("CUDA is not available, but GPU is required for learner.")
+            self.device = torch.device("cuda:0")
+        else:
+            self.device = torch.device("cpu")
         self.model = Model(self.device).to(self.device)
         self.optimizer = torch.optim.Adam(
             params=self.model.parameters(),

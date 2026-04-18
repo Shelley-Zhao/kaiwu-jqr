@@ -132,6 +132,7 @@ class Algorithm:
         ratio = new_prob / old_action_prob.clamp(1e-9)
 
         adv = advantage.squeeze(-1) if advantage.dim() > 1 else advantage
+        adv = (adv - adv.mean()) / (adv.std() + 1e-9)
         adv = adv.unsqueeze(-1)
 
         policy_loss = torch.maximum(

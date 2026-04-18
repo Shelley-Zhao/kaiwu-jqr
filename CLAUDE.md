@@ -75,7 +75,21 @@ env_obs → Preprocessor.feature_process() → 866D feature + legal_action
 - 稳健性：实体坐标采用“白名单 key 优先，关键词兜底”解析
 - 性能优化：BFS 路径距离增加缓存与低频重算（默认每 3 步重算）
 
-**奖励**（preprocessor.py）：`reward = 0.1 × 清扫格数 - 0.001`（清扫奖励 + 时间惩罚）
+**奖励**（definition.py + train_workflow.py）：
+
+- `Preprocessor.reward_process()` 仍提供基础 shaping：`0.1 × 当步清扫格数 - 0.001`
+- 训练主奖励实际使用 `reward_shaping()`（`agent_ppo/feature/definition.py`），由多项组成并裁剪到 `[-1, 1]`：
+  - 环境得分项（score）
+  - 清扫推进与全局污渍密度下降
+  - 探索奖励（explored bitmap 增长）
+  - 低电量返航引导（充电桩 BFS 距离）与电量风险惩罚
+  - 充电增益奖励
+  - NPC 风险惩罚（距离/接近速度/危险方向）
+  - 轨迹塑形（回环、折返、转向、推进效率）+ 防卡死惩罚
+  - 生存小奖励 + 时间惩罚
+- 终局额外奖励在 `train_workflow.py` 叠加到最后一步：
+  - `truncated`（跑满步数）: `8.0 + 4.0 × cleaning_ratio`
+  - 提前终止（撞击/电量耗尽）: `-4.0`
 
 ### agent_diy/ — 可自定义算法框架模板
 
@@ -89,10 +103,11 @@ env_obs → Preprocessor.feature_process() → 866D feature + legal_action
 
 ## 关键设计
 
-1. **合法动作掩码**在模型外处理（`Agent._legal_soft_max`），模型只输入前 858D（49D 局部地图 + 809D 全局状态）
+1. **合法动作掩码**在模型外处理（`Agent._legal_soft_max` + `Algorithm._masked_softmax`），模型输入仍为 866D（含 8D mask），但网络仅消费前 858D（49D 局部地图 + 809D 全局状态）
 2. **Actor/Critic 分离**：避免共享 backbone 带来的梯度干扰
 3. **局部地图裁剪**：21×21 视野中心裁剪 7×7，减少计算量
 4. **PPO 损失**：`total_loss = 0.5 * value_loss + policy_loss - 0.001 * entropy_loss`
+5. **训练目标生存优先**：reward_shaping + 终局奖励共同驱动“尽量跑满步数并兼顾清扫效率”
 
 ## 修改记录
 
@@ -102,3 +117,4 @@ env_obs → Preprocessor.feature_process() → 866D feature + legal_action
 | 2026-04-15 | 模型重构：分离 Actor/Critic 编码器 + CNN 局部地图编码器 |
 | 2026-04-15 | 特征工程升级：69D → 866D |
 | 2026-04-15 | 创建 CLAUDE.md 记录代码架构 |
+| 2026-04-18 | 文档同步当前实现：奖励函数改为 definition.py 的多项 shaping + train_workflow 终局奖励；补充生存优先训练目标 |

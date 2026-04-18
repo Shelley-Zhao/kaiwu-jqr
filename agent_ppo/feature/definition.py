@@ -186,23 +186,24 @@ def reward_shaping(obs, _obs, state=None, _state=None, **kwargs):
     # 5) 低电量充电引导
     battery_prev = _to_float(cur["base"][1])
     battery_ratio = _to_float(nxt["base"][1])
-    low_battery = max(0.0, 0.55 - battery_ratio) / 0.55
+    low_battery = max(0.0, 0.45 - battery_ratio) / 0.45  # linear scale of low battery level
 
     # Prefer BFS-distance signal for return-to-charger planning.
     # 优先使用 BFS 距离作为返航信号。
     charger_prev = _to_float(cur["charger"][3])
     charger_next = _to_float(nxt["charger"][3])
-    charger_term = 0.18 * low_battery * (charger_prev - charger_next)
+    charger_term = 0.25 * low_battery * (charger_prev - charger_next)
 
     # Penalize energy risk: estimated return distance exceeds battery margin.
     # 惩罚电量风险：估计返航距离超过电量余量。
     return_risk = max(0.0, charger_next + 0.08 - battery_ratio)
-    battery_risk_penalty = -0.25 * return_risk * (1.0 + low_battery)
+    battery_risk_penalty = -0.35 * return_risk * (1.0 + low_battery)
 
     # Reward successful charging events.
     # 奖励成功充电行为。
     charge_gain = max(0.0, battery_ratio - battery_prev)
-    charge_bonus = 0.12 * charge_gain
+    charge_bonus = 0.16 * charge_gain * (1.0 + 0.5 * low_battery)
+    
 
     # 6) NPC risk penalty (distance + approach risk)
     # 6) NPC 风险惩罚（距离 + 接近趋势）
